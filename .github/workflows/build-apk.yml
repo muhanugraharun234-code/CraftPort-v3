@@ -26,33 +26,48 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Locate Android project directory
+        id: locate
+        run: |
+          SETTINGS_FILE=$(find . -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Error: settings.gradle.kts tidak ditemukan di repositori. Pastikan seluruh kode proyek Android sudah di-upload/push ke GitHub."
+            ls -la
+            exit 1
+          fi
+          PROJ_DIR=$(dirname "$SETTINGS_FILE")
+          echo "project_dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project Android ditemukan di: $PROJ_DIR"
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: ${{ vars.JAVA_VERSION || '21' }}
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Restore google-services.json from Secret (if provided)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          PROJ_DIR: ${{ steps.locate.outputs.project_dir }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "$GOOGLE_SERVICES_JSON" > "$PROJ_DIR/app/google-services.json"
           fi
 
       - name: Prepare Keystore (Debug or Release)
         id: keystore
         env:
+          PROJ_DIR: ${{ steps.locate.outputs.project_dir }}
           INPUT_BUILD_TYPE: ${{ github.event.inputs.build_type }}
           VAR_BUILD_TYPE: ${{ vars.BUILD_TYPE }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
+          cd "$PROJ_DIR"
           if [ "$INPUT_BUILD_TYPE" = "debug" ] || [ "$INPUT_BUILD_TYPE" = "release" ]; then
             MODE="$INPUT_BUILD_TYPE"
           elif [ -n "$VAR_BUILD_TYPE" ]; then
@@ -67,8 +82,8 @@ jobs:
               echo "Error: Secret RELEASE_KEYSTORE_BASE64 belum diatur untuk build release."
               exit 1
             fi
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
-            echo "KEYSTORE_PATH=${{ github.workspace }}/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$(pwd)/my-upload-key.jks"
+            echo "KEYSTORE_PATH=$(pwd)/my-upload-key.jks" >> "$GITHUB_ENV"
           else
             if [ -f "debug.keystore.base64" ]; then
               base64 -d debug.keystore.base64 > debug.keystore
@@ -80,23 +95,47 @@ jobs:
           fi
 
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest --tests com.example.ExampleUnitTest
+        env:
+          PROJ_DIR: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          cd "$PROJ_DIR"
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew :app:testDebugUnitTest --tests com.example.ExampleUnitTest
+          else
+            gradle :app:testDebugUnitTest --tests com.example.ExampleUnitTest
+          fi
 
       - name: Build Debug APK
         if: steps.keystore.outputs.selected_mode != 'release'
-        run: ./gradlew assembleDebug
+        env:
+          PROJ_DIR: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          cd "$PROJ_DIR"
+          if [ -f "gradlew" ]; then
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Build Release APK
         if: steps.keystore.outputs.selected_mode == 'release'
         env:
+          PROJ_DIR: ${{ steps.locate.outputs.project_dir }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          cd "$PROJ_DIR"
+          if [ -f "gradlew" ]; then
+            ./gradlew assembleRelease
+          else
+            gradle assembleRelease
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ vars.ARTIFACT_NAME || 'BedrockForge-APK' }}-${{ steps.keystore.outputs.selected_mode }}
-          path: app/build/outputs/apk/**/*.apk
+          path: "**/build/outputs/apk/**/*.apk"
           if-no-files-found: error
           retention-days: 14
