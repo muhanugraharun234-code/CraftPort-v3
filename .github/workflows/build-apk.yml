@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: "Tipe build APK (debug atau release)"
+        description: "Tipe build APK (auto = ikuti Variable BUILD_TYPE)"
         required: false
-        default: ""
+        default: "auto"
         type: choice
         options:
-          - ""
+          - auto
           - debug
           - release
 
@@ -39,11 +39,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Restore google-services.json from Secret (if provided)
-        if: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
 
       - name: Prepare Keystore (Debug or Release)
         id: keystore
@@ -52,7 +53,13 @@ jobs:
           VAR_BUILD_TYPE: ${{ vars.BUILD_TYPE }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          MODE="${INPUT_BUILD_TYPE:-${VAR_BUILD_TYPE:-debug}}"
+          if [ "$INPUT_BUILD_TYPE" = "debug" ] || [ "$INPUT_BUILD_TYPE" = "release" ]; then
+            MODE="$INPUT_BUILD_TYPE"
+          elif [ -n "$VAR_BUILD_TYPE" ]; then
+            MODE="$VAR_BUILD_TYPE"
+          else
+            MODE="debug"
+          fi
           echo "selected_mode=$MODE" >> "$GITHUB_OUTPUT"
 
           if [ "$MODE" = "release" ]; then
