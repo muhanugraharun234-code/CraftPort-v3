@@ -1,0 +1,6 @@
+{
+  "name": "BedrockForge",
+  "description": "AI-powered Minecraft Java (.jar) to Bedrock (.mcaddon) mod porting studio with skin customizer and one-tap installer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

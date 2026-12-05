@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">BedrockForge</string>
+    <string name="nav_porter">Porting Mod</string>
+    <string name="nav_skin_studio">Skin Studio</string>
+    <string name="nav_library">Riwayat</string>
+    <string name="action_pick_jar">Pilih File .JAR</string>
+    <string name="action_sample_jar">Sample Mod .JAR</string>
+    <string name="action_convert_ai">Konversi dengan AI</string>
+    <string name="action_install_minecraft">Pasang ke Minecraft</string>
+    <string name="action_schema_blueprint">Skema AI</string>
+</resources>
